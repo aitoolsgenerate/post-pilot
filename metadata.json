@@ -1,0 +1,6 @@
+{
+  "name": "PostPilot",
+  "description": "AI Facebook Page content assistant for creating, branding, and scheduling organic business posts with WhatsApp call-to-action links.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
