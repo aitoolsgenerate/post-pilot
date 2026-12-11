@@ -6,6 +6,7 @@ export interface GraphErrorPayload {
     type?: string;
     code?: number;
     error_subcode?: number;
+    error_user_msg?: string;
   };
 }
 
@@ -58,7 +59,7 @@ async function graphFetch<T>(pathWithQuery: string, accessToken?: string): Promi
   if (!res.ok || data.error) {
     const err = data.error;
     throw new MetaGraphError(
-      err?.message || `Facebook Graph API returned ${res.status}`,
+      err?.error_user_msg || err?.message || `Facebook Graph API returned ${res.status}`,
       err?.code,
       err?.error_subcode
     );
@@ -115,14 +116,12 @@ export async function fetchFacebookUserAndPages(userOrPageToken: string): Promis
   user: { id: string; name: string; email: string | null; avatarUrl: string | null };
   pages: FacebookManagedPage[];
 }> {
-  // Check /me first; works for both User Tokens and direct Page Tokens (Graph API Explorer)
   const me = await graphFetch<FacebookProfile>(
     'me?fields=id,name,email,category,picture{url}',
     userOrPageToken
   );
 
   if (me.category) {
-    // Caller supplied a direct Page Access Token in Testing Mode
     return {
       user: {
         id: `page_tester_${me.id}`,
@@ -186,4 +185,75 @@ export async function verifyPageTokenHealth(pageId: string, pageAccessToken: str
       error: err instanceof Error ? err.message : 'Unable to reach Facebook Graph API',
     };
   }
+}
+
+export async function publishPhotoPostToPage(input: {
+  pageId: string;
+  pageAccessToken: string;
+  caption: string;
+  imageDataUrl: string;
+}): Promise<{ facebookPostId: string }> {
+  const match = input.imageDataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/);
+  if (!match) {
+    throw new Error('Unsupported image format for Facebook upload. Use PNG, JPG, or WebP.');
+  }
+  const mimeType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
+  const buffer = Buffer.from(match[2], 'base64');
+  const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+
+  const form = new FormData();
+  form.append('source', new Blob([buffer], { type: mimeType }), `post-image.${ext}`);
+  form.append('caption', input.caption);
+  form.append('published', 'true');
+  form.append('access_token', input.pageAccessToken);
+
+  const res = await fetch(`${graphBase()}/${encodeURIComponent(input.pageId)}/photos`, {
+    method: 'POST',
+    body: form,
+  });
+
+  const data = (await res.json()) as { id?: string; post_id?: string } & GraphErrorPayload;
+  if (!res.ok || data.error || (!data.post_id && !data.id)) {
+    const err = data.error;
+    throw new MetaGraphError(
+      err?.error_user_msg || err?.message || `Facebook photo publish failed (${res.status})`,
+      err?.code,
+      err?.error_subcode
+    );
+  }
+
+  return { facebookPostId: data.post_id || data.id! };
+}
+
+export async function publishFeedPostToPage(input: {
+  pageId: string;
+  pageAccessToken: string;
+  message: string;
+  link?: string;
+}): Promise<{ facebookPostId: string }> {
+  const body = new URLSearchParams({
+    message: input.message,
+    access_token: input.pageAccessToken,
+  });
+  if (input.link) {
+    body.set('link', input.link);
+  }
+
+  const res = await fetch(`${graphBase()}/${encodeURIComponent(input.pageId)}/feed`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+  });
+
+  const data = (await res.json()) as { id?: string } & GraphErrorPayload;
+  if (!res.ok || data.error || !data.id) {
+    const err = data.error;
+    throw new MetaGraphError(
+      err?.error_user_msg || err?.message || `Facebook feed publish failed (${res.status})`,
+      err?.code,
+      err?.error_subcode
+    );
+  }
+
+  return { facebookPostId: data.id };
 }

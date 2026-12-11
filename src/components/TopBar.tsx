@@ -1,36 +1,40 @@
 import React from 'react';
-import { LogOut } from 'lucide-react';
-import type { UserPublic } from '../../shared/types';
+import { Facebook, LogOut } from 'lucide-react';
+import type { FacebookPagePublic, UserPublic } from '../../shared/types';
 
 export type PublicRoute = 'app' | 'setup' | 'privacy' | 'terms' | 'data-deletion';
 
 interface TopBarProps {
   user: UserPublic | null;
+  activePage: FacebookPagePublic | null;
   route: PublicRoute;
   onNavigate: (route: PublicRoute) => void;
-  onFacebookLogin: () => void;
+  onConnectFacebook: () => void;
   onLogout: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   user,
+  activePage,
   route,
   onNavigate,
-  onFacebookLogin,
+  onConnectFacebook,
   onLogout,
 }) => {
   const navItems: Array<{ id: PublicRoute; label: string }> = [
-    { id: 'app', label: user ? 'Workspace' : 'Overview' },
+    { id: 'app', label: 'Studio' },
     { id: 'setup', label: 'Meta Setup' },
     { id: 'privacy', label: 'Privacy' },
     { id: 'terms', label: 'Terms' },
     { id: 'data-deletion', label: 'Data Deletion' },
   ];
 
+  const hasFacebook = Boolean(user?.facebookUserId || activePage);
+
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-4 py-3.5 sm:px-6">
-        {/* Zone 1: Single text wordmark */}
+        {/* Zone 1: Single-line Brand Wordmark */}
         <button
           type="button"
           onClick={() => onNavigate('app')}
@@ -46,13 +50,13 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <rect width="24" height="24" rx="6" fill="#1D4ED8" />
             <path
-              d="M7 16.5V7.5H12.2C14.1 7.5 15.3 8.6 15.3 10.3C15.3 12 14.1 13.1 12.2 13.1H9.4V16.5H7ZM9.4 11.1H11.9C12.7 11.1 13.1 10.8 13.1 10.3C13.1 9.8 12.7 9.5 11.9 9.5H9.4V11.1Z"
+              d="M6.5 16.5L10.2 7.5H12.4L16.1 16.5H13.8L13.1 14.5H9.5L8.8 16.5H6.5ZM10.1 12.6H12.5L11.3 9.4L10.1 12.6Z"
               fill="white"
             />
-            <path d="M16.2 13.5L18.5 16.5H15.8L14.2 14.2L16.2 13.5Z" fill="#93C5FD" />
+            <rect x="16.5" y="7.5" width="2" height="9" rx="1" fill="#93C5FD" />
           </svg>
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900">
-            PostPilot
+          <span className="font-display text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+            AI Business Post Studio
           </span>
         </button>
 
@@ -79,7 +83,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Zone 3: Single primary action */}
         <div className="flex items-center shrink-0">
-          {user ? (
+          {hasFacebook ? (
             <button
               type="button"
               onClick={onLogout}
@@ -91,10 +95,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           ) : (
             <button
               type="button"
-              onClick={onFacebookLogin}
+              onClick={onConnectFacebook}
               className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 min-h-[40px]"
             >
-              Continue with Facebook
+              <Facebook className="h-3.5 w-3.5" aria-hidden="true" />
+              Connect Facebook
             </button>
           )}
         </div>

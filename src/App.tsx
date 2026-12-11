@@ -1,26 +1,31 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Briefcase,
-  CalendarClock,
-  CreditCard,
   Facebook,
-  Shield,
+  Image as ImageIcon,
+  LayoutDashboard,
+  Send,
   Sparkles,
 } from 'lucide-react';
 import type {
   BusinessProfile,
+  CtaOption,
   FacebookPagePublic,
+  GeneratedImageAsset,
+  PostDraft,
+  PublishHistoryRecord,
   SessionResponse,
 } from '../shared/types';
 import { api, setInMemorySessionToken } from './api';
 import { BusinessProfileForm } from './components/BusinessProfileForm';
+import { DashboardView, type StudioTab } from './components/DashboardView';
+import { ImageStudioView } from './components/ImageStudioView';
 import { LegalPages } from './components/LegalPages';
-import { LoginView } from './components/LoginView';
 import { MetaSetupGuide } from './components/MetaSetupGuide';
 import { PageSelectorView } from './components/PageSelectorView';
+import { PostGeneratorView } from './components/PostGeneratorView';
+import { PublisherView } from './components/PublisherView';
 import { TopBar, type PublicRoute } from './components/TopBar';
-
-type WorkspaceTab = 'pages' | 'profile' | 'stage2' | 'stage3' | 'stage4' | 'stage5';
 
 function getInitialRoute(): PublicRoute {
   const view = new URLSearchParams(window.location.search).get('view');
@@ -37,51 +42,71 @@ function getInitialRoute(): PublicRoute {
 
 export default function App() {
   const [route, setRoute] = useState<PublicRoute>(getInitialRoute);
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('pages');
+  const [activeTab, setActiveTab] = useState<StudioTab>('business');
+  const [tabInitialized, setTabInitialized] = useState(false);
+
   const [session, setSession] = useState<SessionResponse | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<BusinessProfile | null>(null);
-  const [loadingProfile, setLoadingProfile] = useState(false);
 
-  const loadSession = useCallback(async () => {
+  const [profile, setProfile] = useState<BusinessProfile | null>(null);
+  const [drafts, setDrafts] = useState<PostDraft[]>([]);
+  const [images, setImages] = useState<GeneratedImageAsset[]>([]);
+  const [history, setHistory] = useState<PublishHistoryRecord[]>([]);
+
+  const [imagePromptHandoff, setImagePromptHandoff] = useState<{
+    headline: string;
+    marketingMessage: string;
+    visualPrompt: string;
+  } | null>(null);
+  const [publisherDraftHandoff, setPublisherDraftHandoff] = useState<{
+    draftId?: string | null;
+    caption: string;
+    ctaOption: CtaOption;
+  } | null>(null);
+  const [publisherImageHandoff, setPublisherImageHandoff] =
+    useState<GeneratedImageAsset | null>(null);
+
+  const loadWorkspaceData = useCallback(async () => {
     try {
-      const data = await api.getSession();
+      let data = await api.getSession();
+      if (!data.authenticated) {
+        const ws = await api.ensureWorkspaceSession();
+        setInMemorySessionToken(ws.sessionToken);
+        data = await api.getSession();
+      }
       setSession(data);
+      setProfile(data.businessProfile);
+
       if (data.authenticated) {
-        if (data.activePage) {
-          setLoadingProfile(true);
-          try {
-            const profRes = await api.getBusinessProfile(data.activePage.pageId);
-            setProfile(profRes.profile);
-            setWorkspaceTab((prev) =>
-              prev === 'pages' && profRes.profile ? 'profile' : prev
-            );
-          } finally {
-            setLoadingProfile(false);
-          }
-        } else {
-          setProfile(null);
-          setWorkspaceTab('pages');
+        const [draftRes, imgRes, histRes] = await Promise.all([
+          api.listDrafts(),
+          api.listImages(),
+          api.listPublishHistory(),
+        ]);
+        setDrafts(draftRes.drafts);
+        setImages(imgRes.images);
+        setHistory(histRes.history);
+
+        if (!tabInitialized) {
+          setActiveTab(data.businessProfile ? 'dashboard' : 'business');
+          setTabInitialized(true);
         }
-      } else {
-        setProfile(null);
       }
     } catch (err) {
       setAuthError(
-        err instanceof Error ? err.message : 'Unable to connect to PostPilot server.'
+        err instanceof Error ? err.message : 'Unable to connect to AI Business Post Studio.'
       );
     } finally {
       setLoadingSession(false);
     }
-  }, []);
+  }, [tabInitialized]);
 
   useEffect(() => {
-    void loadSession();
-  }, [loadSession]);
+    void loadWorkspaceData();
+  }, [loadWorkspaceData]);
 
-  // Listen for OAuth popup completion
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       const origin = event.origin;
@@ -98,7 +123,8 @@ export default function App() {
         setAuthError(null);
         setOauthLoading(false);
         setRoute('app');
-        void loadSession();
+        setActiveTab('facebook');
+        void loadWorkspaceData();
       } else if (event.data?.type === 'POSTPILOT_OAUTH_ERROR') {
         setOauthLoading(false);
         setAuthError(
@@ -111,7 +137,7 @@ export default function App() {
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [loadSession]);
+  }, [loadWorkspaceData]);
 
   const handleNavigate = (nextRoute: PublicRoute) => {
     setRoute(nextRoute);
@@ -124,7 +150,7 @@ export default function App() {
     window.history.replaceState({}, '', url.toString());
   };
 
-  const handleFacebookLogin = async () => {
+  const handleConnectFacebook = async () => {
     setAuthError(null);
     setOauthLoading(true);
     try {
@@ -132,19 +158,18 @@ export default function App() {
       if (!res.configured || !res.url) {
         setOauthLoading(false);
         setRoute('app');
+        setActiveTab('facebook');
         setAuthError(
           res.message ||
-            'Set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET to enable live Facebook OAuth, or use Meta App Testing Mode below.'
+            'FACEBOOK_APP_ID and FACEBOOK_APP_SECRET are not set yet. Use Meta App Testing Mode on the Facebook Connection page.'
         );
         return;
       }
 
-      const popup = window.open(res.url, 'postpilot_fb_oauth', 'width=620,height=720');
+      const popup = window.open(res.url, 'post_studio_fb_oauth', 'width=620,height=720');
       if (!popup) {
         setOauthLoading(false);
-        setAuthError(
-          'Your browser blocked the Facebook login popup. Please allow popups and try again.'
-        );
+        setAuthError('Popup blocked by browser. Allow popups to sign in with Facebook.');
         return;
       }
 
@@ -157,48 +182,23 @@ export default function App() {
     } catch (err) {
       setOauthLoading(false);
       setAuthError(
-        err instanceof Error ? err.message : 'Unable to initiate Facebook Login.'
+        err instanceof Error ? err.message : 'Unable to start Facebook Login.'
       );
     }
   };
 
   const handleTesterTokenSubmit = async (token: string) => {
     setAuthError(null);
-    try {
-      const res = await api.connectWithTesterToken(token);
-      setInMemorySessionToken(res.sessionToken);
-      setRoute('app');
-      await loadSession();
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Could not verify Meta tester token.'
-      );
-    }
-  };
-
-  const handleSandboxLogin = async () => {
-    setAuthError(null);
-    try {
-      const res = await api.startSandboxSession();
-      setInMemorySessionToken(res.sessionToken);
-      setRoute('app');
-      await loadSession();
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Unable to start Sandbox Preview.'
-      );
-    }
+    const res = await api.connectWithTesterToken(token);
+    setInMemorySessionToken(res.sessionToken);
+    await loadWorkspaceData();
   };
 
   const handleLogout = async () => {
-    try {
-      await api.logout();
-    } finally {
-      setInMemorySessionToken(null);
-      setProfile(null);
-      setWorkspaceTab('pages');
-      await loadSession();
-    }
+    await api.logout();
+    setInMemorySessionToken(null);
+    setTabInitialized(false);
+    await loadWorkspaceData();
   };
 
   const handleSelectPage = async (pageId: string) => {
@@ -206,15 +206,6 @@ export default function App() {
     setSession((prev) =>
       prev ? { ...prev, pages: res.pages, activePage: res.activePage } : prev
     );
-    if (res.activePage) {
-      setLoadingProfile(true);
-      try {
-        const profRes = await api.getBusinessProfile(res.activePage.pageId);
-        setProfile(profRes.profile);
-      } finally {
-        setLoadingProfile(false);
-      }
-    }
   };
 
   const handleDisconnectPage = async (pageId: string) => {
@@ -224,9 +215,6 @@ export default function App() {
     setSession((prev) =>
       prev ? { ...prev, pages: res.pages, activePage } : prev
     );
-    if (!activePage) {
-      setProfile(null);
-    }
   };
 
   const handleCheckHealth = async (pageId: string) => {
@@ -250,11 +238,69 @@ export default function App() {
     return res.profile;
   };
 
+  const handleSaveDraft = async (
+    payload: Omit<PostDraft, 'id' | 'userId' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => {
+    const res = await api.saveDraft(payload);
+    setDrafts((prev) => {
+      const idx = prev.findIndex((d) => d.id === res.draft.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = res.draft;
+        return next;
+      }
+      return [res.draft, ...prev];
+    });
+    return res.draft;
+  };
+
+  const handleDeleteDraft = async (draftId: string) => {
+    await api.deleteDraft(draftId);
+    setDrafts((prev) => prev.filter((d) => d.id !== draftId));
+  };
+
+  const handleSaveImage = async (
+    payload: Omit<GeneratedImageAsset, 'id' | 'userId' | 'createdAt'>
+  ) => {
+    const res = await api.saveImage(payload);
+    setImages((prev) => [res.image, ...prev]);
+    return res.image;
+  };
+
+  const handleDeleteImage = async (imageId: string) => {
+    await api.deleteImage(imageId);
+    setImages((prev) => prev.filter((i) => i.id !== imageId));
+  };
+
+  const handlePublish = async (payload: {
+    pageId: string;
+    draftId?: string | null;
+    imageId?: string | null;
+    imageDataUrl?: string | null;
+    caption: string;
+    ctaOption: CtaOption;
+    ctaUrl: string;
+  }) => {
+    try {
+      const res = await api.publishToFacebook(payload);
+      setHistory((prev) => [res.record, ...prev]);
+      return res.record;
+    } catch (err) {
+      const histRes = await api.listPublishHistory().catch(() => null);
+      if (histRes) setHistory(histRes.history);
+      throw err;
+    }
+  };
+
   const handleDeleteAccount = async (): Promise<string> => {
     const res = await api.deleteAccount();
     setInMemorySessionToken(null);
     setProfile(null);
-    await loadSession();
+    setDrafts([]);
+    setImages([]);
+    setHistory([]);
+    setTabInitialized(false);
+    await loadWorkspaceData();
     return res.message;
   };
 
@@ -263,64 +309,23 @@ export default function App() {
   const callbackUrl =
     session?.callbackUrl || `${window.location.origin}/auth/facebook/callback`;
 
-  const upcomingStageInfo: Record<
-    'stage2' | 'stage3' | 'stage4' | 'stage5',
-    { title: string; stage: string; summary: string; items: string[] }
-  > = {
-    stage2: {
-      title: 'AI Content & Image Studio',
-      stage: 'Stage 2 (Ready Next)',
-      summary:
-        'Uses your saved Business Profile and Brand Kit to generate weekly or monthly batches of organic Facebook posts with Gemini AI captions, free image generation or uploads, and Canvas/Sharp branded overlays.',
-      items: [
-        'Generate 7-day or 30-day organic post batches in English or Roman Urdu',
-        'Auto-append clickable wa.me WhatsApp order links and Call Us lines',
-        'Apply your uploaded logo and brand colors onto post visuals',
-        'Edit, approve, regenerate, or delete each post before scheduling',
-      ],
-    },
-    stage3: {
-      title: 'Scheduling, Calendar & Publishing History',
-      stage: 'Stage 3',
-      summary:
-        'Configure preferred weekdays, posting times, and your local timezone. A cron-secured idempotent publisher pushes approved posts to your connected Facebook Page automatically.',
-      items: [
-        'Visual monthly & weekly calendar view of approved posts',
-        'Idempotent publishing queue with retry on transient Meta rate limits',
-        'Success/failure audit log and manual retry action',
-      ],
-    },
-    stage4: {
-      title: 'Subscriptions & Billing (Pakistan-Ready)',
-      stage: 'Stage 4',
-      summary:
-        'Hosted debit/credit card checkout via a Merchant of Record supporting sellers in Pakistan, with verified webhook activation, usage quotas, and self-serve cancellation.',
-      items: [
-        'Free Trial, Basic, and Pro tiers with monthly post & Page limits',
-        'Signature-verified billing webhooks and automatic feature gating',
-        'Customer billing portal with direct cancel subscription link',
-      ],
-    },
-    stage5: {
-      title: 'Admin Console, PWA & Mobile Packaging',
-      stage: 'Stage 5',
-      summary:
-        'Owner admin dashboard to monitor users, subscriptions, and failed posts, plus PWA installability (Android & iOS Home Screen), Capacitor Android config, GitHub Actions workflows, and tests.',
-      items: [
-        'Admin dashboard with account disable control & publish metrics',
-        'Installable PWA manifest, service worker, and iOS/Android icons',
-        'Capacitor Android config, GitHub Actions deploy & cron workflows, and unit tests',
-      ],
-    },
-  };
+  const navTabs: Array<{ id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'business', label: 'Business Setup', icon: Briefcase },
+    { id: 'generator', label: 'AI Post Generator', icon: Sparkles },
+    { id: 'images', label: 'AI Image Studio', icon: ImageIcon },
+    { id: 'facebook', label: 'Facebook Connection', icon: Facebook },
+    { id: 'publish', label: 'Publish to Facebook', icon: Send },
+  ];
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <TopBar
         user={session?.user || null}
+        activePage={activePage}
         route={route}
         onNavigate={handleNavigate}
-        onFacebookLogin={handleFacebookLogin}
+        onConnectFacebook={handleConnectFacebook}
         onLogout={handleLogout}
       />
 
@@ -337,180 +342,147 @@ export default function App() {
       ) : loadingSession ? (
         <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6 space-y-6">
           <div className="h-8 w-64 animate-pulse rounded-lg bg-slate-200" />
-          <div className="h-48 animate-pulse rounded-xl bg-slate-200" />
+          <div className="h-64 animate-pulse rounded-xl bg-slate-200" />
         </main>
-      ) : !session?.authenticated || !session.user ? (
-        <LoginView
-          facebookConfigured={session?.facebookConfigured ?? false}
-          callbackUrl={callbackUrl}
-          oauthLoading={oauthLoading}
-          errorMessage={authError}
-          onFacebookLogin={handleFacebookLogin}
-          onTesterTokenSubmit={handleTesterTokenSubmit}
-          onSandboxLogin={handleSandboxLogin}
-          onNavigate={handleNavigate}
-        />
       ) : (
         <div className="mx-auto flex max-w-7xl flex-col lg:flex-row">
-          {/* Left Workspace Sidebar */}
+          {/* Sidebar Navigation */}
           <aside className="w-full border-b border-slate-200 bg-white px-4 py-5 lg:min-h-[calc(100vh-61px)] lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r">
             <div className="mb-5 border-b border-slate-100 pb-4">
-              <div className="text-sm font-semibold text-slate-900 truncate">
-                {session.user.name}
+              <div className="text-xs font-medium text-slate-500">
+                Generate Professional Business Posts with AI
               </div>
-              <div className="mt-0.5 text-xs text-slate-500">
-                {session.user.authMode === 'sandbox'
-                  ? 'Sandbox Mode'
-                  : session.user.authMode === 'tester_token'
-                  ? 'Meta Tester Mode'
-                  : 'Facebook Connected'}
-                {session.subscription && (
-                  <>
-                    {' · '}
-                    <span className="capitalize">{session.subscription.planId} plan</span>
-                  </>
-                )}
+              <div className="mt-1 text-sm font-semibold text-slate-900 truncate">
+                {profile?.businessName || 'New Business Workspace'}
+              </div>
+              <div className="mt-0.5 text-xs text-slate-500 truncate">
+                {activePage && activePage.status === 'connected'
+                  ? `Page: ${activePage.pageName}`
+                  : 'No Facebook Page connected'}
               </div>
             </div>
 
-            <nav aria-label="Workspace sections" className="space-y-1">
-              <button
-                type="button"
-                onClick={() => setWorkspaceTab('pages')}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
-                  workspaceTab === 'pages'
-                    ? 'bg-blue-50 text-blue-800'
-                    : 'text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Facebook className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">01. Facebook Pages</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setWorkspaceTab('profile')}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
-                  workspaceTab === 'profile'
-                    ? 'bg-blue-50 text-blue-800'
-                    : 'text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">02. Business Profile</span>
-              </button>
-
-              <div className="pt-4 pb-1 px-3 text-[11px] font-medium text-slate-400">
-                Upcoming Stages
-              </div>
-
-              {(
-                [
-                  { id: 'stage2', label: '03. AI Studio', icon: Sparkles },
-                  { id: 'stage3', label: '04. Schedule', icon: CalendarClock },
-                  { id: 'stage4', label: '05. Billing', icon: CreditCard },
-                  { id: 'stage5', label: '06. Admin & PWA', icon: Shield },
-                ] as const
-              ).map((item) => {
+            <nav aria-label="Studio workspace" className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
+              {navTabs.map((item) => {
                 const Icon = item.icon;
+                const active = activeTab === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setWorkspaceTab(item.id)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
-                      workspaceTab === item.id
-                        ? 'bg-slate-100 text-slate-900'
-                        : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                    onClick={() => setActiveTab(item.id)}
+                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-blue-50 text-blue-800'
+                        : 'text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <span className="flex items-center gap-2.5 truncate">
-                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{item.label}</span>
-                    </span>
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{item.label}</span>
                   </button>
                 );
               })}
             </nav>
           </aside>
 
-          {/* Main Workspace Viewport */}
+          {/* Main Studio Viewport */}
           <main className="flex-1 px-4 py-8 sm:px-8">
-            {workspaceTab === 'pages' && (
-              <PageSelectorView
-                authMode={session.user.authMode}
-                pages={session.pages}
+            {activeTab === 'dashboard' && (
+              <DashboardView
+                profile={profile}
                 activePage={activePage}
-                onSelectPage={handleSelectPage}
-                onDisconnectPage={handleDisconnectPage}
-                onCheckHealth={handleCheckHealth}
-                onReconnectFacebook={handleFacebookLogin}
-                onContinueToProfile={() => setWorkspaceTab('profile')}
+                drafts={drafts}
+                images={images}
+                history={history}
+                onNavigateTab={setActiveTab}
               />
             )}
 
-            {workspaceTab === 'profile' && (
-              <>
-                {!activePage ? (
-                  <div className="rounded-xl border border-slate-200 bg-white p-8 text-center space-y-4">
-                    <h2 className="font-display text-lg font-semibold text-slate-900">
-                      Select a Facebook Page first
-                    </h2>
-                    <p className="mx-auto max-w-md text-sm text-slate-600">
-                      Connect an active Facebook Page before configuring your Business Profile and
-                      brand kit.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setWorkspaceTab('pages')}
-                      className="rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 min-h-[40px]"
-                    >
-                      Go to Facebook Pages
-                    </button>
-                  </div>
-                ) : loadingProfile ? (
-                  <div className="space-y-4">
-                    <div className="h-8 w-56 animate-pulse rounded bg-slate-200" />
-                    <div className="h-96 animate-pulse rounded-xl bg-slate-200" />
-                  </div>
-                ) : (
-                  <BusinessProfileForm
-                    activePage={activePage}
-                    initialProfile={profile}
-                    onSave={handleSaveProfile}
-                  />
-                )}
-              </>
+            {activeTab === 'business' && (
+              <BusinessProfileForm
+                activePage={activePage}
+                initialProfile={profile}
+                isFirstTimeSetup={!profile}
+                onSave={handleSaveProfile}
+                onGoToGenerator={() => setActiveTab('generator')}
+              />
             )}
 
-            {(workspaceTab === 'stage2' ||
-              workspaceTab === 'stage3' ||
-              workspaceTab === 'stage4' ||
-              workspaceTab === 'stage5') && (
-              <section className="max-w-2xl rounded-xl border border-slate-200 bg-white p-6 sm:p-8 space-y-5">
-                <div className="text-xs font-mono font-medium text-blue-700">
-                  {upcomingStageInfo[workspaceTab].stage}
-                </div>
-                <h1 className="font-display text-2xl font-bold text-slate-900">
-                  {upcomingStageInfo[workspaceTab].title}
-                </h1>
-                <p className="text-sm leading-relaxed text-slate-600">
-                  {upcomingStageInfo[workspaceTab].summary}
-                </p>
-                <ul className="space-y-2 border-t border-slate-100 pt-4 text-sm text-slate-700">
-                  {upcomingStageInfo[workspaceTab].items.map((line) => (
-                    <li key={line} className="flex items-start gap-2.5">
-                      <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-blue-700 shrink-0" />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="border-t border-slate-100 pt-4 text-xs text-slate-500">
-                  Stage 1 (Login, Page Picker, Encrypted Tokens, Business Profile, and Legal Pages)
-                  is live. Reply <strong className="text-slate-900">continue</strong> in chat when
-                  you are ready to build Stage 2.
-                </div>
-              </section>
+            {activeTab === 'generator' && (
+              <PostGeneratorView
+                profile={profile}
+                activePage={activePage}
+                geminiConfigured={session?.geminiConfigured ?? false}
+                drafts={drafts}
+                onGeneratePost={async (payload) => {
+                  const res = await api.generatePost(payload);
+                  return res.generated;
+                }}
+                onSaveDraft={handleSaveDraft}
+                onDeleteDraft={handleDeleteDraft}
+                onGoToBusinessSetup={() => setActiveTab('business')}
+                onCreateImageFromPost={(data) => {
+                  setImagePromptHandoff(data);
+                  setActiveTab('images');
+                }}
+                onSendToPublisher={(data) => {
+                  setPublisherDraftHandoff(data);
+                  setActiveTab('publish');
+                }}
+              />
+            )}
+
+            {activeTab === 'images' && (
+              <ImageStudioView
+                profile={profile}
+                images={images}
+                initialPrompt={imagePromptHandoff}
+                onGenerateAiBg={api.generateImageBackground}
+                onSaveImage={handleSaveImage}
+                onDeleteImage={handleDeleteImage}
+                onGoToBusinessSetup={() => setActiveTab('business')}
+                onUseInPublisher={(img) => {
+                  setPublisherImageHandoff(img);
+                  setActiveTab('publish');
+                }}
+              />
+            )}
+
+            {activeTab === 'facebook' && (
+              <PageSelectorView
+                authMode={session?.user?.authMode || 'sandbox'}
+                facebookConfigured={session?.facebookConfigured ?? false}
+                callbackUrl={callbackUrl}
+                oauthLoading={oauthLoading}
+                pages={session?.pages || []}
+                activePage={activePage}
+                errorMessage={authError}
+                onConnectFacebook={handleConnectFacebook}
+                onTesterTokenSubmit={handleTesterTokenSubmit}
+                onSelectPage={handleSelectPage}
+                onDisconnectPage={handleDisconnectPage}
+                onDisconnectAccount={handleLogout}
+                onCheckHealth={handleCheckHealth}
+                onGoToPublisher={() => setActiveTab('publish')}
+                onNavigateLegal={handleNavigate}
+              />
+            )}
+
+            {activeTab === 'publish' && (
+              <PublisherView
+                profile={profile}
+                pages={session?.pages || []}
+                activePage={activePage}
+                drafts={drafts}
+                images={images}
+                history={history}
+                initialDraft={publisherDraftHandoff}
+                initialImage={publisherImageHandoff}
+                onPublish={handlePublish}
+                onGoToFacebookConnection={() => setActiveTab('facebook')}
+                onGoToGenerator={() => setActiveTab('generator')}
+                onGoToImageStudio={() => setActiveTab('images')}
+              />
             )}
           </main>
         </div>

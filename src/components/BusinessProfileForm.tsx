@@ -1,47 +1,64 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Check,
-  Copy,
-  ImagePlus,
-  MessageCircle,
-  Phone,
-  Save,
-  Trash2,
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, Check, ImagePlus, Save, Trash2 } from 'lucide-react';
 import type { BusinessProfile, FacebookPagePublic } from '../../shared/types';
 
 interface BusinessProfileFormProps {
-  activePage: FacebookPagePublic;
+  activePage: FacebookPagePublic | null;
   initialProfile: BusinessProfile | null;
+  isFirstTimeSetup: boolean;
   onSave: (
     payload: Omit<BusinessProfile, 'id' | 'userId' | 'updatedAt'>
   ) => Promise<BusinessProfile>;
+  onGoToGenerator: () => void;
 }
 
 const LANGUAGES = [
   'English',
+  'Urdu',
   'Roman Urdu',
   'English + Roman Urdu',
-  'Urdu',
   'Arabic',
   'Spanish',
+  'French',
+];
+
+const CATEGORIES = [
+  'Retail & E-Commerce',
+  'Restaurant, Cafe & Bakery',
+  'Clothing & Fashion',
+  'Beauty, Salon & Wellness',
+  'Real Estate & Property',
+  'Technology & Software',
+  'Healthcare & Clinic',
+  'Education & Coaching',
+  'Home Services & Repair',
+  'Professional & Agency Services',
 ];
 
 const TONES = [
-  'Friendly & Warm',
-  'Professional & Trustworthy',
-  'Promotional & Deal-Focused',
-  'Storytelling',
-  'Playful & Bold',
+  'Professional',
+  'Friendly',
+  'Luxury',
+  'Promotional',
+  'Creative',
+  'Informative',
 ];
 
 export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
   activePage,
   initialProfile,
+  isFirstTimeSetup,
   onSave,
+  onGoToGenerator,
 }) => {
   const [businessName, setBusinessName] = useState(
-    initialProfile?.businessName || activePage.pageName
+    initialProfile?.businessName || activePage?.pageName || ''
+  );
+  const [businessCategory, setBusinessCategory] = useState(
+    initialProfile?.businessCategory || activePage?.category || 'Retail & E-Commerce'
+  );
+  const [businessDescription, setBusinessDescription] = useState(
+    initialProfile?.businessDescription || ''
   );
   const [productsServices, setProductsServices] = useState(
     initialProfile?.productsServices || ''
@@ -52,15 +69,14 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
   const [cityCountry, setCityCountry] = useState(
     initialProfile?.cityCountry || ''
   );
-  const [language, setLanguage] = useState(
-    initialProfile?.language || 'English'
+  const [businessContactNumber, setBusinessContactNumber] = useState(
+    initialProfile?.businessContactNumber || ''
   );
-  const [tone, setTone] = useState(
-    initialProfile?.tone || 'Friendly & Warm'
+  const [websiteUrl, setWebsiteUrl] = useState(
+    initialProfile?.websiteUrl || ''
   );
-  const [offers, setOffers] = useState(initialProfile?.offers || '');
-  const [defaultHashtags, setDefaultHashtags] = useState(
-    initialProfile?.defaultHashtags || ''
+  const [businessAddress, setBusinessAddress] = useState(
+    initialProfile?.businessAddress || ''
   );
   const [primaryColor, setPrimaryColor] = useState(
     initialProfile?.primaryColor || '#1D4ED8'
@@ -71,55 +87,48 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(
     initialProfile?.logoDataUrl || null
   );
-  const [whatsappNumber, setWhatsappNumber] = useState(
-    initialProfile?.whatsappNumber || ''
+  const [language, setLanguage] = useState(
+    initialProfile?.language || 'English'
   );
-  const [whatsappPrefill, setWhatsappPrefill] = useState(
-    initialProfile?.whatsappPrefill ||
-      'Hi! I saw your Facebook post and would like to order.'
+  const [businessFacebookPage, setBusinessFacebookPage] = useState(
+    initialProfile?.businessFacebookPage || activePage?.pageName || ''
   );
-  const [includeWhatsappCta, setIncludeWhatsappCta] = useState(
-    initialProfile?.includeWhatsappCta ?? true
-  );
-  const [phoneNumber, setPhoneNumber] = useState(
-    initialProfile?.phoneNumber || ''
-  );
-  const [includeCallCta, setIncludeCallCta] = useState(
-    initialProfile?.includeCallCta ?? false
-  );
-  const [websiteUrl, setWebsiteUrl] = useState(
-    initialProfile?.websiteUrl || ''
+  const [tone, setTone] = useState(initialProfile?.tone || 'Professional');
+  const [offers, setOffers] = useState(initialProfile?.offers || '');
+  const [defaultHashtags, setDefaultHashtags] = useState(
+    initialProfile?.defaultHashtags || ''
   );
 
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [copiedPreview, setCopiedPreview] = useState(false);
 
   useEffect(() => {
-    setBusinessName(initialProfile?.businessName || activePage.pageName);
-    setProductsServices(initialProfile?.productsServices || '');
-    setTargetAudience(initialProfile?.targetAudience || '');
-    setCityCountry(initialProfile?.cityCountry || '');
-    setLanguage(initialProfile?.language || 'English');
-    setTone(initialProfile?.tone || 'Friendly & Warm');
-    setOffers(initialProfile?.offers || '');
-    setDefaultHashtags(initialProfile?.defaultHashtags || '');
-    setPrimaryColor(initialProfile?.primaryColor || '#1D4ED8');
-    setAccentColor(initialProfile?.accentColor || '#0F172A');
-    setLogoDataUrl(initialProfile?.logoDataUrl || null);
-    setWhatsappNumber(initialProfile?.whatsappNumber || '');
-    setWhatsappPrefill(
-      initialProfile?.whatsappPrefill ||
-        'Hi! I saw your Facebook post and would like to order.'
-    );
-    setIncludeWhatsappCta(initialProfile?.includeWhatsappCta ?? true);
-    setPhoneNumber(initialProfile?.phoneNumber || '');
-    setIncludeCallCta(initialProfile?.includeCallCta ?? false);
-    setWebsiteUrl(initialProfile?.websiteUrl || '');
-    setSaveMessage(null);
-    setErrorMessage(null);
-  }, [activePage.pageId, activePage.pageName, initialProfile]);
+    if (initialProfile) {
+      setBusinessName(initialProfile.businessName);
+      setBusinessCategory(initialProfile.businessCategory || 'Retail & E-Commerce');
+      setBusinessDescription(initialProfile.businessDescription || '');
+      setProductsServices(initialProfile.productsServices || '');
+      setTargetAudience(initialProfile.targetAudience || '');
+      setCityCountry(initialProfile.cityCountry || '');
+      setBusinessContactNumber(initialProfile.businessContactNumber || '');
+      setWebsiteUrl(initialProfile.websiteUrl || '');
+      setBusinessAddress(initialProfile.businessAddress || '');
+      setPrimaryColor(initialProfile.primaryColor || '#1D4ED8');
+      setAccentColor(initialProfile.accentColor || '#0F172A');
+      setLogoDataUrl(initialProfile.logoDataUrl || null);
+      setLanguage(initialProfile.language || 'English');
+      setBusinessFacebookPage(
+        initialProfile.businessFacebookPage || activePage?.pageName || ''
+      );
+      setTone(initialProfile.tone || 'Professional');
+      setOffers(initialProfile.offers || '');
+      setDefaultHashtags(initialProfile.defaultHashtags || '');
+    } else if (activePage) {
+      setBusinessFacebookPage((prev) => prev || activePage.pageName);
+      setBusinessName((prev) => prev || activePage.pageName);
+    }
+  }, [initialProfile, activePage]);
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -131,8 +140,8 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
       setErrorMessage('Please upload a PNG, JPG, WebP, or SVG logo file.');
       return;
     }
-    if (file.size > 950_000) {
-      setErrorMessage('Logo file must be smaller than 950 KB.');
+    if (file.size > 1_100_000) {
+      setErrorMessage('Logo file must be smaller than 1.1 MB.');
       return;
     }
 
@@ -145,73 +154,6 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const whatsappDigits = whatsappNumber.replace(/[^\d]/g, '');
-  const waMeLink = useMemo(() => {
-    if (!includeWhatsappCta || whatsappDigits.length < 8) return '';
-    const base = `https://wa.me/${whatsappDigits}`;
-    const trimmedMsg = whatsappPrefill.trim();
-    return trimmedMsg ? `${base}?text=${encodeURIComponent(trimmedMsg)}` : base;
-  }, [includeWhatsappCta, whatsappDigits, whatsappPrefill]);
-
-  const sampleCaption = useMemo(() => {
-    const biz = businessName.trim() || activePage.pageName;
-    const place = cityCountry.trim() ? ` in ${cityCountry.trim()}` : '';
-    const prod =
-      productsServices.trim() ||
-      'quality products & local services tailored for your everyday needs';
-    const offerLine = offers.trim()
-      ? `\n\nSpecial Offer: ${offers.trim()}`
-      : '';
-    const isRomanUrdu =
-      language === 'Roman Urdu' || language === 'English + Roman Urdu';
-
-    const body = isRomanUrdu
-      ? `${biz}${place} par ab available hai: ${prod}. Aaj hi apna order book karein!`
-      : `Discover ${prod} at ${biz}${place}. Crafted for ${
-          targetAudience.trim() || 'customers who value quality'
-        }.`;
-
-    const ctaLines: string[] = [];
-    if (waMeLink) {
-      ctaLines.push(`Order on WhatsApp: ${waMeLink}`);
-    }
-    if (includeCallCta && phoneNumber.trim()) {
-      ctaLines.push(`Call us: ${phoneNumber.trim()}`);
-    }
-    if (websiteUrl.trim()) {
-      ctaLines.push(`Visit: ${websiteUrl.trim()}`);
-    }
-
-    const tags = defaultHashtags.trim()
-      ? `\n\n${defaultHashtags.trim()}`
-      : '';
-
-    return `${body}${offerLine}${ctaLines.length ? `\n\n${ctaLines.join('\n')}` : ''}${tags}`;
-  }, [
-    activePage.pageName,
-    businessName,
-    cityCountry,
-    defaultHashtags,
-    includeCallCta,
-    language,
-    offers,
-    phoneNumber,
-    productsServices,
-    targetAudience,
-    waMeLink,
-    websiteUrl,
-  ]);
-
-  const handleCopySample = async () => {
-    try {
-      await navigator.clipboard.writeText(sampleCaption);
-      setCopiedPreview(true);
-      setTimeout(() => setCopiedPreview(false), 2000);
-    } catch {
-      // Clipboard blocked
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -219,32 +161,34 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
     setSaving(true);
 
     try {
+      const cleanDigits = businessContactNumber.replace(/[^\d]/g, '');
       await onSave({
-        pageId: activePage.pageId,
+        pageId: activePage?.pageId ?? null,
         businessName: businessName.trim(),
+        businessCategory: businessCategory.trim(),
+        businessDescription: businessDescription.trim(),
         productsServices: productsServices.trim(),
         targetAudience: targetAudience.trim(),
         cityCountry: cityCountry.trim(),
-        language,
-        tone,
-        offers: offers.trim(),
-        defaultHashtags: defaultHashtags.trim(),
+        businessContactNumber: businessContactNumber.trim(),
+        websiteUrl: websiteUrl.trim(),
+        businessAddress: businessAddress.trim(),
         primaryColor,
         accentColor,
         logoDataUrl,
-        whatsappNumber: whatsappDigits,
-        whatsappPrefill: whatsappPrefill.trim(),
-        includeWhatsappCta,
-        phoneNumber: phoneNumber.trim(),
-        includeCallCta,
-        websiteUrl: websiteUrl.trim(),
+        language,
+        businessFacebookPage: businessFacebookPage.trim(),
+        tone,
+        offers: offers.trim(),
+        defaultHashtags: defaultHashtags.trim(),
+        whatsappNumber: cleanDigits,
+        whatsappPrefill: `Hi ${businessName.trim()}, I saw your Facebook post and would like more details.`,
+        includeWhatsappCta: cleanDigits.length >= 8,
       });
-      setSaveMessage(
-        'Business profile saved. Ready for Stage 2 AI post & image generation.'
-      );
+      setSaveMessage('Business information saved to your workspace.');
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to save business profile.'
+        err instanceof Error ? err.message : 'Unable to save business information.'
       );
     } finally {
       setSaving(false);
@@ -253,32 +197,36 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-2 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Business Profile &amp; Brand Kit
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span>Connected Page: {activePage.pageName}</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">ID {activePage.pageId}</span>
-            {initialProfile?.updatedAt && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>
-                  Last saved {new Date(initialProfile.updatedAt).toLocaleString()}
-                </span>
-              </>
-            )}
+          <div className="text-xs font-medium text-blue-700">
+            {isFirstTimeSetup ? 'First-Time Business Setup' : 'Business Profile'}
           </div>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-900">
+            Business Information &amp; Brand Identity
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Generate Professional Business Posts with AI tailored to your actual products,
+            audience, language, and visual brand. You can update these details anytime.
+          </p>
         </div>
+
+        {initialProfile && (
+          <button
+            type="button"
+            onClick={onGoToGenerator}
+            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0 min-h-[40px]"
+          >
+            Open AI Post Generator
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-        {/* Left: Form */}
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-7 space-y-6 rounded-xl border border-slate-200 bg-white p-6"
+          className="lg:col-span-8 space-y-6 rounded-xl border border-slate-200 bg-white p-6"
         >
           {errorMessage && (
             <div
@@ -290,16 +238,26 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
           )}
 
           {saveMessage && (
-            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900">
-              <Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-              <span>{saveMessage}</span>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900">
+              <span className="flex items-center gap-2">
+                <Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                {saveMessage}
+              </span>
+              <button
+                type="button"
+                onClick={onGoToGenerator}
+                className="font-semibold text-emerald-900 underline hover:no-underline"
+              >
+                Generate your first post →
+              </button>
             </div>
           )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
+            {/* 1. Business Name */}
+            <div>
               <label htmlFor="biz-name" className="block text-xs font-semibold text-slate-700">
-                Business Name *
+                1. Business Name *
               </label>
               <input
                 id="biz-name"
@@ -307,29 +265,66 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
                 required
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
-                placeholder="e.g., Lahore Artisan Bakery"
+                placeholder="e.g., Zaytoon Kitchen & Roastery"
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
 
+            {/* 2. Business Category */}
+            <div>
+              <label htmlFor="biz-category" className="block text-xs font-semibold text-slate-700">
+                2. Business Category *
+              </label>
+              <select
+                id="biz-category"
+                value={businessCategory}
+                onChange={(e) => setBusinessCategory(e.target.value)}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              >
+                {CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 3. Business Description */}
+            <div className="sm:col-span-2">
+              <label htmlFor="biz-desc" className="block text-xs font-semibold text-slate-700">
+                3. Business Description *
+              </label>
+              <textarea
+                id="biz-desc"
+                rows={3}
+                required
+                value={businessDescription}
+                onChange={(e) => setBusinessDescription(e.target.value)}
+                placeholder="Briefly describe what your business does, what makes it unique, and why customers trust you."
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+
+            {/* 4. Products or Services */}
             <div className="sm:col-span-2">
               <label htmlFor="biz-products" className="block text-xs font-semibold text-slate-700">
-                Products or Services *
+                4. Products or Services *
               </label>
               <textarea
                 id="biz-products"
-                rows={3}
+                rows={2}
                 required
                 value={productsServices}
                 onChange={(e) => setProductsServices(e.target.value)}
-                placeholder="What do you sell? Mention best-sellers, pricing style, or delivery options."
+                placeholder="List your main products, packages, or services (e.g., Fresh sourdough loaves, weekend pastry boxes, corporate catering)."
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
 
+            {/* 5. Target Audience */}
             <div>
               <label htmlFor="biz-audience" className="block text-xs font-semibold text-slate-700">
-                Target Audience *
+                5. Target Audience *
               </label>
               <input
                 id="biz-audience"
@@ -337,14 +332,15 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
                 required
                 value={targetAudience}
                 onChange={(e) => setTargetAudience(e.target.value)}
-                placeholder="e.g., Families & office teams"
+                placeholder="e.g., Families, young professionals, office teams"
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
 
+            {/* 6. Country and City */}
             <div>
               <label htmlFor="biz-location" className="block text-xs font-semibold text-slate-700">
-                City / Country *
+                6. Country and City *
               </label>
               <input
                 id="biz-location"
@@ -357,9 +353,56 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
               />
             </div>
 
+            {/* 7. Business Contact Number */}
+            <div>
+              <label htmlFor="biz-contact" className="block text-xs font-semibold text-slate-700">
+                7. Business Contact Number *
+              </label>
+              <input
+                id="biz-contact"
+                type="text"
+                required
+                value={businessContactNumber}
+                onChange={(e) => setBusinessContactNumber(e.target.value)}
+                placeholder="e.g., +92 300 1234567"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+
+            {/* 8. Website URL (optional) */}
+            <div>
+              <label htmlFor="biz-website" className="block text-xs font-semibold text-slate-700">
+                8. Website URL (optional)
+              </label>
+              <input
+                id="biz-website"
+                type="url"
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+                placeholder="https://yourbusiness.com"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+
+            {/* 9. Business Address (optional) */}
+            <div>
+              <label htmlFor="biz-address" className="block text-xs font-semibold text-slate-700">
+                9. Business Address (optional)
+              </label>
+              <input
+                id="biz-address"
+                type="text"
+                value={businessAddress}
+                onChange={(e) => setBusinessAddress(e.target.value)}
+                placeholder="e.g., 24-B MM Alam Road, Gulberg III"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+
+            {/* 12. Preferred Language */}
             <div>
               <label htmlFor="biz-language" className="block text-xs font-semibold text-slate-700">
-                Post Language
+                12. Preferred Language *
               </label>
               <select
                 id="biz-language"
@@ -375,9 +418,25 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
               </select>
             </div>
 
+            {/* 13. Business Facebook Page (optional) */}
+            <div>
+              <label htmlFor="biz-fb-page" className="block text-xs font-semibold text-slate-700">
+                13. Business Facebook Page (optional)
+              </label>
+              <input
+                id="biz-fb-page"
+                type="text"
+                value={businessFacebookPage}
+                onChange={(e) => setBusinessFacebookPage(e.target.value)}
+                placeholder={activePage ? activePage.pageName : 'Page name or facebook.com/yourpage'}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+
+            {/* Default Tone */}
             <div>
               <label htmlFor="biz-tone" className="block text-xs font-semibold text-slate-700">
-                Writing Tone
+                Default Post Tone
               </label>
               <select
                 id="biz-tone"
@@ -393,45 +452,46 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
               </select>
             </div>
 
-            <div className="sm:col-span-2">
+            {/* Optional Offers & Hashtags */}
+            <div>
               <label htmlFor="biz-offers" className="block text-xs font-semibold text-slate-700">
-                Current Offers or Promotions
+                Active Offers / Discounts (optional)
               </label>
               <input
                 id="biz-offers"
                 type="text"
                 value={offers}
                 onChange={(e) => setOffers(e.target.value)}
-                placeholder="e.g., Flat 15% off weekend family boxes · Free delivery over Rs. 2,500"
+                placeholder="e.g., 15% off first order · Free city delivery"
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label htmlFor="biz-hashtags" className="block text-xs font-semibold text-slate-700">
-                Default Hashtags
+                Brand Hashtags (optional)
               </label>
               <input
                 id="biz-hashtags"
                 type="text"
                 value={defaultHashtags}
                 onChange={(e) => setDefaultHashtags(e.target.value)}
-                placeholder="e.g., #LahoreFoodies #FreshlyBaked #LocalBusiness"
+                placeholder="#YourBrand #CityBusiness"
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
           </div>
 
-          {/* Brand Visuals */}
+          {/* 10. Brand Colors & 11. Logo Upload */}
           <div className="border-t border-slate-200 pt-5 space-y-4">
             <h2 className="font-display text-sm font-semibold text-slate-900">
-              Brand Colors &amp; Logo (for post image templates)
+              10. Brand Colors &amp; 11. Logo Upload (optional)
             </h2>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
                 <label htmlFor="primary-color" className="block text-xs font-medium text-slate-700">
-                  Primary Color
+                  Primary Brand Color
                 </label>
                 <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-slate-300 px-2.5 py-1.5">
                   <input
@@ -478,7 +538,7 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
                 <div className="mt-1.5 flex items-center gap-2">
                   <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 min-h-[40px]">
                     <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{logoDataUrl ? 'Replace' : 'Upload Logo'}</span>
+                    <span>{logoDataUrl ? 'Replace Logo' : 'Upload Logo'}</span>
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/svg+xml"
@@ -501,113 +561,6 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
             </div>
           </div>
 
-          {/* Call-to-Action Defaults */}
-          <div className="border-t border-slate-200 pt-5 space-y-4">
-            <div>
-              <h2 className="font-display text-sm font-semibold text-slate-900">
-                Call-to-Action Links (Organic Posts)
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Native &ldquo;Send WhatsApp Message&rdquo; buttons are restricted to paid Facebook
-                Ads. PostPilot adds a clickable <code className="font-mono">wa.me</code> order link
-                and optional Call Us line directly to your organic post text.
-              </p>
-            </div>
-
-            <div className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <label className="flex items-center justify-between gap-3 cursor-pointer">
-                <span className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                  <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                  Append &ldquo;Order on WhatsApp&rdquo; (wa.me link)
-                </span>
-                <input
-                  type="checkbox"
-                  checked={includeWhatsappCta}
-                  onChange={(e) => setIncludeWhatsappCta(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                />
-              </label>
-
-              {includeWhatsappCta && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="wa-number"
-                      className="block text-xs font-medium text-slate-700"
-                    >
-                      WhatsApp Number (with country code)
-                    </label>
-                    <input
-                      id="wa-number"
-                      type="text"
-                      value={whatsappNumber}
-                      onChange={(e) => setWhatsappNumber(e.target.value)}
-                      placeholder="e.g., 923001234567"
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="wa-prefill"
-                      className="block text-xs font-medium text-slate-700"
-                    >
-                      Prefilled Customer Message
-                    </label>
-                    <input
-                      id="wa-prefill"
-                      type="text"
-                      value={whatsappPrefill}
-                      onChange={(e) => setWhatsappPrefill(e.target.value)}
-                      placeholder="Hi! I want to order from your Facebook post."
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-2.5">
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                    <Phone className="h-3.5 w-3.5 text-slate-700" aria-hidden="true" />
-                    Include &ldquo;Call us&rdquo; line
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={includeCallCta}
-                    onChange={(e) => setIncludeCallCta(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                  />
-                </label>
-                {includeCallCta && (
-                  <input
-                    type="text"
-                    aria-label="Phone number"
-                    value={phoneNumber}
-                    onChange={(e) => setPhoneNumber(e.target.value)}
-                    placeholder="e.g., +92 300 1234567"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                  />
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="biz-website" className="block text-xs font-semibold text-slate-700">
-                  Optional Website or Menu Link
-                </label>
-                <input
-                  id="biz-website"
-                  type="url"
-                  value={websiteUrl}
-                  onChange={(e) => setWebsiteUrl(e.target.value)}
-                  placeholder="https://yourbusiness.com"
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-            </div>
-          </div>
-
           <div className="flex items-center justify-end border-t border-slate-200 pt-5">
             <button
               type="submit"
@@ -615,113 +568,66 @@ export const BusinessProfileForm: React.FC<BusinessProfileFormProps> = ({
               className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60 min-h-[44px]"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
-              {saving ? 'Saving Profile...' : 'Save Business Profile'}
+              {saving ? 'Saving Business Info...' : 'Save Business Information'}
             </button>
           </div>
         </form>
 
-        {/* Right: Live Branded Post Preview */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-20 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        {/* Right: Brand Identity Preview */}
+        <aside className="lg:col-span-4 lg:sticky lg:top-20 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h2 className="font-display text-sm font-semibold text-slate-900">
-              Live Brand &amp; Post Preview
+              Brand Identity Preview
             </h2>
             <span className="text-xs text-slate-500">{language}</span>
           </div>
 
-          {/* Facebook Page Post Header */}
-          <div className="flex items-center gap-3">
-            {logoDataUrl ? (
-              <img
-                src={logoDataUrl}
-                alt="Uploaded brand logo"
-                className="h-10 w-10 rounded-full border border-slate-200 object-cover"
-              />
-            ) : (
-              <div
-                className="flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold text-white"
-                style={{ backgroundColor: primaryColor }}
-              >
-                {(businessName || activePage.pageName).slice(0, 2).toUpperCase()}
-              </div>
-            )}
-            <div className="min-w-0">
-              <div className="text-sm font-semibold text-slate-900 truncate">
-                {activePage.pageName}
-              </div>
-              <div className="text-xs text-slate-500">
-                Organic Page Post · {tone}
-              </div>
-            </div>
-          </div>
-
-          {/* Caption Preview */}
-          <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-800 bg-slate-50 rounded-lg border border-slate-200 p-3.5">
-            {sampleCaption}
-          </pre>
-
-          {/* Brand Template Overlay Preview */}
           <div
-            className="relative overflow-hidden rounded-lg border border-slate-200 aspect-[4/3] flex flex-col justify-between p-5 text-white"
+            className="overflow-hidden rounded-lg border border-slate-200 aspect-square flex flex-col justify-between p-5 text-white"
             style={{
-              background: `linear-gradient(135deg, ${primaryColor} 0%, ${accentColor} 100%)`,
+              background: `linear-gradient(145deg, ${primaryColor} 0%, ${accentColor} 100%)`,
             }}
           >
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                {logoDataUrl && (
+                {logoDataUrl ? (
                   <img
                     src={logoDataUrl}
-                    alt="Brand mark"
-                    className="h-9 w-9 rounded-md bg-white/95 p-1 object-contain shrink-0"
+                    alt="Brand logo"
+                    className="h-10 w-10 rounded-md bg-white/95 p-1 object-contain shrink-0"
                   />
+                ) : (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white/20 font-display text-sm font-bold">
+                    {(businessName || 'AI').slice(0, 2).toUpperCase()}
+                  </div>
                 )}
-                <span className="font-display text-sm font-bold tracking-tight truncate">
-                  {businessName || activePage.pageName}
+                <span className="font-display text-sm font-bold truncate">
+                  {businessName || 'Your Business Name'}
                 </span>
               </div>
-              {cityCountry.trim() && (
-                <span className="text-[11px] font-medium text-white/85 shrink-0">
-                  {cityCountry.trim()}
-                </span>
-              )}
             </div>
 
-            <div className="space-y-1.5">
-              <div className="font-display text-lg font-bold leading-snug">
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-white/80">
+                {businessCategory || 'Business Category'}
+              </div>
+              <div className="font-display text-xl font-bold leading-snug">
                 {offers.trim() ||
-                  productsServices.trim().slice(0, 68) ||
-                  'Your AI Post Headline & Offer'}
+                  productsServices.trim().slice(0, 64) ||
+                  'Your Commercial Marketing Headline'}
               </div>
               <div className="text-xs text-white/85">
-                {waMeLink
-                  ? 'Order on WhatsApp · Link in caption'
-                  : 'Organic Branded Image Overlay Preview'}
+                {[cityCountry.trim(), businessContactNumber.trim()].filter(Boolean).join(' · ') ||
+                  'Location & Contact'}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleCopySample}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 min-h-[40px]"
-            >
-              {copiedPreview ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                  Copied for Personal Profile Sharing
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  Copy Post Text for Personal Profile
-                </>
-              )}
-            </button>
-            <p className="text-[11px] leading-relaxed text-slate-500">
-              Facebook restricts auto-posting to managed Pages only. Use this helper whenever you
-              want to paste a post manually onto your personal profile.
+          <div className="space-y-1.5 text-xs text-slate-600">
+            <div className="font-semibold text-slate-800">Used across AI Studio:</div>
+            <p>
+              Saved details automatically personalize every AI caption, hashtag set, contact line,
+              and commercial graphic layout.
             </p>
           </div>
         </aside>

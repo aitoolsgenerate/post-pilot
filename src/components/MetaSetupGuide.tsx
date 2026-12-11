@@ -33,7 +33,7 @@ export const MetaSetupGuide: React.FC<MetaSetupGuideProps> = ({ appUrl, callback
           Meta App &amp; Facebook Login Setup Guide
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
-          Follow these plain-English steps to connect PostPilot to Meta so any business owner can
+          Follow these plain-English steps to connect AI Business Post Studio to Meta so any business owner can
           sign in with Facebook and schedule organic Page posts.
         </p>
       </div>
@@ -128,13 +128,13 @@ export const MetaSetupGuide: React.FC<MetaSetupGuideProps> = ({ appUrl, callback
           <p className="mt-2 text-sm text-slate-600">
             While your Meta App is in <strong>Development Mode</strong>, only accounts listed under{' '}
             <strong>App Roles → Administrators, Developers, or Testers</strong> can log in. Add
-            test accounts there—or generate a Graph API Explorer token and use PostPilot&rsquo;s{' '}
-            <strong>Meta App Testing Mode</strong> on the sign-in screen.
+            test accounts there—or generate a Graph API Explorer token and use AI Business Post Studio&rsquo;s{' '}
+            <strong>Meta App Testing Mode</strong> inside the Facebook Connection tab.
           </p>
           <p className="mt-2 text-sm text-slate-600">
             Before switching to <strong>Live Mode</strong> for paying customers, Meta requires{' '}
             <strong>App Review</strong> (a short screen recording showing how a user logs in, picks
-            a Page, and schedules a post) and <strong>Business Verification</strong> (uploading
+            a Page, and publishes a post) and <strong>Business Verification</strong> (uploading
             business registration or tax/bank documents). Plan 1–3 weeks for Meta review.
           </p>
         </div>

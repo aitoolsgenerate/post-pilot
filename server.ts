@@ -6,26 +6,25 @@ import { config } from './server/config.ts';
 import { attachUser } from './server/middleware.ts';
 import { authRouter, handleFacebookCallback } from './server/routes/auth.ts';
 import { businessRouter } from './server/routes/business.ts';
+import { postsRouter } from './server/routes/posts.ts';
 
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
 
-  app.use(express.json({ limit: '2mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+  app.use(express.json({ limit: '8mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
   app.use(attachUser);
 
-  // Healthcheck
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'postpilot', mode: config.nodeEnv });
+    res.json({ ok: true, service: 'ai-business-post-studio', mode: config.nodeEnv });
   });
 
-  // Facebook OAuth callback routes (handle both with and without trailing slash)
   app.get(['/auth/facebook/callback', '/auth/facebook/callback/'], handleFacebookCallback);
 
-  // API routers
   app.use(authRouter);
   app.use(businessRouter);
+  app.use(postsRouter);
 
   if (config.nodeEnv !== 'production') {
     const vite = await createViteServer({
@@ -47,11 +46,11 @@ async function startServer() {
   }
 
   app.listen(config.port, '0.0.0.0', () => {
-    console.log(`PostPilot server listening on http://0.0.0.0:${config.port}`);
+    console.log(`AI Business Post Studio listening on http://0.0.0.0:${config.port}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start PostPilot server:', err);
+  console.error('Failed to start AI Business Post Studio:', err);
   process.exit(1);
 });

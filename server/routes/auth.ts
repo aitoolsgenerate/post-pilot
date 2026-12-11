@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import type { SessionResponse } from '../../shared/types.ts';
-import { config, isFacebookConfigured } from '../config.ts';
+import { config, isFacebookConfigured, isGeminiConfigured } from '../config.ts';
 import {
   decryptToken,
   encryptToken,
@@ -48,8 +48,10 @@ authRouter.get('/api/auth/session', async (req: AuthenticatedRequest, res: Respo
       user: null,
       pages: [],
       activePage: null,
+      businessProfile: null,
       subscription: null,
       facebookConfigured: isFacebookConfigured(),
+      geminiConfigured: isGeminiConfigured(),
       appUrl: config.appUrl,
       callbackUrl,
     };
@@ -57,22 +59,54 @@ authRouter.get('/api/auth/session', async (req: AuthenticatedRequest, res: Respo
     return;
   }
 
-  const pages = await store.getPagesForUser(req.user.id);
+  const [pages, businessProfile, subscription] = await Promise.all([
+    store.getPagesForUser(req.user.id),
+    store.getBusinessProfile(req.user.id),
+    store.getSubscriptionForUser(req.user.id),
+  ]);
   const activePage = pages.find((p) => p.isActive && p.status !== 'disconnected') || null;
-  const subscription = await store.getSubscriptionForUser(req.user.id);
 
   const payload: SessionResponse = {
     authenticated: true,
     user: req.user,
     pages,
     activePage,
+    businessProfile,
     subscription,
     facebookConfigured: isFacebookConfigured(),
+    geminiConfigured: isGeminiConfigured(),
     appUrl: config.appUrl,
     callbackUrl,
   };
   res.json(payload);
 });
+
+// Creates or resumes a standard local workspace session so first-time users can set up
+// their business info & generate posts immediately before connecting a Facebook Page.
+authRouter.post(
+  '/api/auth/workspace',
+  rateLimit(20, 60_000),
+  async (req: AuthenticatedRequest, res: Response) => {
+    if (req.user) {
+      const token = signSessionToken(req.user.id);
+      setSessionCookie(res, token);
+      res.json({ sessionToken: token, user: req.user });
+      return;
+    }
+
+    const user = await store.upsertUser({
+      facebookUserId: null,
+      email: null,
+      name: 'Business Workspace',
+      avatarUrl: null,
+      authMode: 'sandbox',
+    });
+
+    const sessionToken = signSessionToken(user.id);
+    setSessionCookie(res, sessionToken);
+    res.json({ sessionToken, user });
+  }
+);
 
 authRouter.get(
   '/api/auth/facebook/url',
@@ -84,7 +118,7 @@ authRouter.get(
         configured: false,
         callbackUrl,
         message:
-          'FACEBOOK_APP_ID and FACEBOOK_APP_SECRET are not set yet. Use Meta Tester Token mode or Sandbox Preview while setting up your Meta app.',
+          'FACEBOOK_APP_ID and FACEBOOK_APP_SECRET are not configured yet. Use Meta Tester Token mode or add your Meta App credentials in Settings > Secrets.',
       });
       return;
     }
@@ -117,7 +151,7 @@ export async function handleFacebookCallback(req: Request, res: Response): Promi
 
     res.status(ok ? 200 : 400).send(`<!doctype html>
 <html lang="en">
-  <head><meta charset="utf-8" /><title>PostPilot Authentication</title></head>
+  <head><meta charset="utf-8" /><title>AI Business Post Studio — Facebook Login</title></head>
   <body style="font-family: system-ui, sans-serif; padding: 32px; color: #0f172a; background: #f8fafc;">
     <div style="max-width: 440px; margin: 40px auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px;">
       <h1 style="font-size: 18px; margin: 0 0 8px;">${ok ? 'Connected to Facebook' : 'Connection Failed'}</h1>
@@ -189,7 +223,7 @@ export async function handleFacebookCallback(req: Request, res: Response): Promi
     renderPopupResult(
       true,
       pages.length > 0
-        ? `Found ${pages.length} managed Facebook Page(s). Returning to PostPilot...`
+        ? `Connected ${pages.length} managed Facebook Page(s). Returning to AI Business Post Studio...`
         : 'Signed in, but no managed Facebook Pages were returned. Verify Page permissions.',
       sessionToken
     );
@@ -200,11 +234,10 @@ export async function handleFacebookCallback(req: Request, res: Response): Promi
   }
 }
 
-// Meta App Testing Mode: lets app admins/developers/testers verify a real Graph API Explorer token
 authRouter.post(
   '/api/auth/facebook/tester-token',
   rateLimit(10, 60_000),
-  async (req: Request, res: Response) => {
+  async (req: AuthenticatedRequest, res: Response) => {
     const parsed = testerTokenSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid token format' });
@@ -216,21 +249,23 @@ authRouter.post(
       if (pages.length === 0) {
         res.status(400).json({
           error:
-            'No managed Facebook Pages were found for this token. In Graph API Explorer, grant pages_show_list, pages_manage_posts, and pages_read_engagement, or generate a Page Access Token.',
+            'No managed Facebook Pages were found for this token. Grant pages_show_list, pages_manage_posts, and pages_read_engagement in Graph API Explorer, or paste a Page Access Token.',
         });
         return;
       }
 
-      const savedUser = await store.upsertUser({
-        facebookUserId: fbUser.id,
-        email: fbUser.email,
-        name: fbUser.name,
-        avatarUrl: fbUser.avatarUrl,
-        authMode: 'tester_token',
-      });
+      const targetUser = req.user
+        ? req.user
+        : await store.upsertUser({
+            facebookUserId: fbUser.id,
+            email: fbUser.email,
+            name: fbUser.name,
+            avatarUrl: fbUser.avatarUrl,
+            authMode: 'tester_token',
+          });
 
       const savedPages = await store.upsertPagesForUser(
-        savedUser.id,
+        targetUser.id,
         pages.map((p) => ({
           pageId: p.id,
           pageName: p.name,
@@ -243,9 +278,9 @@ authRouter.post(
         }))
       );
 
-      const sessionToken = signSessionToken(savedUser.id);
+      const sessionToken = signSessionToken(targetUser.id);
       setSessionCookie(res, sessionToken);
-      res.json({ sessionToken, user: savedUser, pages: savedPages });
+      res.json({ sessionToken, user: targetUser, pages: savedPages });
     } catch (err) {
       if (err instanceof MetaGraphError) {
         res.status(err.isRateLimited ? 429 : 400).json({
@@ -259,48 +294,6 @@ authRouter.post(
         error: err instanceof Error ? err.message : 'Unable to verify Meta tester token.',
       });
     }
-  }
-);
-
-// Explicitly labeled Sandbox Preview Mode for evaluating UI before Meta App Review
-authRouter.post(
-  '/api/auth/sandbox',
-  rateLimit(15, 60_000),
-  async (_req: Request, res: Response) => {
-    const savedUser = await store.upsertUser({
-      facebookUserId: null,
-      email: 'sandbox@postpilot.local',
-      name: 'Demo Business Owner',
-      avatarUrl: null,
-      authMode: 'sandbox',
-    });
-
-    const savedPages = await store.upsertPagesForUser(savedUser.id, [
-      {
-        pageId: 'sandbox_page_lahore_roastery',
-        pageName: 'Karachi & Lahore Artisan Bakery',
-        category: 'Bakery · Food & Beverage',
-        pictureUrl: null,
-        encrypted: encryptToken('sandbox-non-publishing-token'),
-        scopes: config.requiredFacebookScopes,
-        status: 'sandbox',
-        tokenExpiresAt: null,
-      },
-      {
-        pageId: 'sandbox_page_studio_wear',
-        pageName: 'Noor Pret & Tailoring Studio',
-        category: 'Clothing Brand',
-        pictureUrl: null,
-        encrypted: encryptToken('sandbox-non-publishing-token'),
-        scopes: config.requiredFacebookScopes,
-        status: 'sandbox',
-        tokenExpiresAt: null,
-      },
-    ]);
-
-    const sessionToken = signSessionToken(savedUser.id);
-    setSessionCookie(res, sessionToken);
-    res.json({ sessionToken, user: savedUser, pages: savedPages });
   }
 );
 
@@ -363,15 +356,6 @@ authRouter.post(
       return;
     }
 
-    if (page.status === 'sandbox') {
-      res.json({
-        ok: true,
-        status: 'sandbox',
-        message: 'Sandbox Page active for local preview. Connect a real Facebook Page to publish.',
-      });
-      return;
-    }
-
     let rawToken: string;
     try {
       rawToken = decryptToken({
@@ -384,7 +368,7 @@ authRouter.post(
         req.user!.id,
         pageId,
         'expired',
-        'Stored token could not be decrypted (key rotated). Reconnect your Page.'
+        'Stored token could not be decrypted (key rotated). Reconnect your Facebook Page.'
       );
       res.json({ ok: false, status: 'expired', pages });
       return;
@@ -408,18 +392,16 @@ authRouter.post(
   }
 );
 
-// Authenticated user-initiated full data deletion
 authRouter.post(
   '/api/account/delete',
   requireAuth,
   async (req: AuthenticatedRequest, res: Response) => {
     await store.deleteUserAndData(req.user!.id);
     clearSessionCookie(res);
-    res.json({ ok: true, message: 'Your account, tokens, and business profiles have been deleted.' });
+    res.json({ ok: true, message: 'Your account, tokens, business info, drafts, and images have been deleted.' });
   }
 );
 
-// Meta Data Deletion Callback (required by Meta App Dashboard)
 authRouter.post('/api/meta/data-deletion', async (req: Request, res: Response) => {
   const signedRequest =
     typeof req.body?.signed_request === 'string' ? req.body.signed_request : '';

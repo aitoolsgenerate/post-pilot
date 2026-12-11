@@ -68,7 +68,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
           <div>
             <div className="text-xs text-slate-500">Effective Date: December 2026</div>
             <h1 className="mt-1 font-display text-2xl font-bold text-slate-900">
-              PostPilot Privacy Policy
+              AI Business Post Studio Privacy Policy
             </h1>
           </div>
 
@@ -77,12 +77,12 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
               1. Information We Collect
             </h2>
             <p>
-              When you sign in with Facebook, PostPilot receives only the basic profile information
+              When you sign in with Facebook, AI Business Post Studio receives only the basic profile information
               you approve (name, optional email, profile photo, and Facebook User ID) along with the
               list of Facebook Pages you manage (<code className="font-mono text-xs">pages_show_list</code>,{' '}
               <code className="font-mono text-xs">pages_manage_posts</code>, and{' '}
               <code className="font-mono text-xs">pages_read_engagement</code>). We also store the
-              Business Profile details, brand assets, and post drafts you create inside PostPilot.
+              Business Profile details, brand assets, and post drafts you create inside AI Business Post Studio.
             </p>
           </section>
 
@@ -103,7 +103,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
               3. What We Never Do
             </h2>
             <p>
-              PostPilot does not sell user data, does not run paid advertisements or boost posts,
+              AI Business Post Studio does not sell user data, does not run paid advertisements or boost posts,
               and does not post to your personal Facebook profile. AI prompts sent to content
               generation providers contain only the business context you enter in your Business
               Profile.
@@ -115,7 +115,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
               4. Data Retention &amp; Deletion
             </h2>
             <p>
-              You may disconnect any Facebook Page or permanently delete your entire PostPilot
+              You may disconnect any Facebook Page or permanently delete your entire AI Business Post Studio
               account, tokens, and scheduled posts at any time from the{' '}
               <button
                 type="button"
@@ -135,7 +135,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
           <div>
             <div className="text-xs text-slate-500">Effective Date: December 2026</div>
             <h1 className="mt-1 font-display text-2xl font-bold text-slate-900">
-              PostPilot Terms of Service
+              AI Business Post Studio Terms of Service
             </h1>
           </div>
 
@@ -144,7 +144,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
               1. Organic Page Publishing Only
             </h2>
             <p>
-              PostPilot is an AI-assisted content drafting and scheduling tool for Facebook Pages.
+              AI Business Post Studio is an AI-assisted content drafting and scheduling tool for Facebook Pages.
               You are responsible for reviewing and approving every post before it is scheduled or
               published, and for ensuring all captions, offers, and images comply with Meta&rsquo;s
               Community Standards and local laws.
@@ -156,7 +156,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
               2. Platform Dependencies
             </h2>
             <p>
-              Publishing relies on Meta&rsquo;s Graph API and your active Page permissions. PostPilot
+              Publishing relies on Meta&rsquo;s Graph API and your active Page permissions. AI Business Post Studio
               is not responsible for temporary Meta API rate limits, expired Page tokens, or Meta
               policy updates outside our control.
             </p>
@@ -182,7 +182,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
               User Data Deletion Instructions
             </h1>
             <p className="mt-2 text-slate-600">
-              PostPilot supports both automated Facebook Data Deletion callbacks and one-click
+              AI Business Post Studio supports both automated Facebook Data Deletion callbacks and one-click
               in-app account deletion.
             </p>
           </div>
@@ -212,7 +212,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
 
           <section className="space-y-2">
             <h2 className="font-display text-base font-semibold text-slate-900">
-              Option 1: Delete Directly Inside PostPilot
+              Option 1: Delete Directly Inside AI Business Post Studio
             </h2>
             {user ? (
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3">

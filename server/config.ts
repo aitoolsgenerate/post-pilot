@@ -34,6 +34,11 @@ export const config = {
   facebookAppId: process.env.FACEBOOK_APP_ID?.trim() || '',
   facebookAppSecret: process.env.FACEBOOK_APP_SECRET?.trim() || '',
   facebookGraphVersion: process.env.FACEBOOK_GRAPH_VERSION?.trim() || 'v21.0',
+  geminiApiKey:
+    process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
+      ? process.env.GEMINI_API_KEY.trim()
+      : '',
+  hfApiToken: process.env.HF_API_TOKEN?.trim() || '',
   supabaseUrl: process.env.SUPABASE_URL?.trim() || '',
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '',
   adminEmails: (process.env.ADMIN_EMAILS || '')
@@ -53,6 +58,10 @@ export const config = {
 
 export function isFacebookConfigured(): boolean {
   return Boolean(config.facebookAppId && config.facebookAppSecret);
+}
+
+export function isGeminiConfigured(): boolean {
+  return Boolean(config.geminiApiKey);
 }
 
 export function isSupabaseConfigured(): boolean {

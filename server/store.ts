@@ -5,8 +5,11 @@ import type {
   AuthMode,
   BusinessProfile,
   FacebookPagePublic,
+  GeneratedImageAsset,
   PageStatus,
   PlanId,
+  PostDraft,
+  PublishHistoryRecord,
   SubscriptionPublic,
   SubscriptionStatus,
   UserPublic,
@@ -42,14 +45,17 @@ interface LocalDbSchema {
   users: StoredUser[];
   pages: StoredFacebookPage[];
   profiles: BusinessProfile[];
+  drafts: PostDraft[];
+  images: GeneratedImageAsset[];
+  publishHistory: PublishHistoryRecord[];
   subscriptions: StoredSubscription[];
   oauthStates: OAuthStateRecord[];
 }
 
 const PLAN_LIMITS: Record<PlanId, { postsLimitPerMonth: number; pagesLimit: number }> = {
-  trial: { postsLimitPerMonth: 15, pagesLimit: 1 },
-  basic: { postsLimitPerMonth: 45, pagesLimit: 2 },
-  pro: { postsLimitPerMonth: 150, pagesLimit: 5 },
+  trial: { postsLimitPerMonth: 25, pagesLimit: 1 },
+  basic: { postsLimitPerMonth: 60, pagesLimit: 2 },
+  pro: { postsLimitPerMonth: 200, pagesLimit: 5 },
 };
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
@@ -64,14 +70,26 @@ function loadLocalDb(): LocalDbSchema {
         users: Array.isArray(parsed.users) ? parsed.users : [],
         pages: Array.isArray(parsed.pages) ? parsed.pages : [],
         profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
+        drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
+        images: Array.isArray(parsed.images) ? parsed.images : [],
+        publishHistory: Array.isArray(parsed.publishHistory) ? parsed.publishHistory : [],
         subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [],
         oauthStates: Array.isArray(parsed.oauthStates) ? parsed.oauthStates : [],
       };
     }
   } catch {
-    // Corrupted local store resets cleanly
+    // Reset cleanly if corrupted
   }
-  return { users: [], pages: [], profiles: [], subscriptions: [], oauthStates: [] };
+  return {
+    users: [],
+    pages: [],
+    profiles: [],
+    drafts: [],
+    images: [],
+    publishHistory: [],
+    subscriptions: [],
+    oauthStates: [],
+  };
 }
 
 function saveLocalDb(db: LocalDbSchema): void {
@@ -218,6 +236,9 @@ class LocalStore {
     this.db.users = this.db.users.filter((u) => u.id !== userId);
     this.db.pages = this.db.pages.filter((p) => p.userId !== userId);
     this.db.profiles = this.db.profiles.filter((pr) => pr.userId !== userId);
+    this.db.drafts = this.db.drafts.filter((d) => d.userId !== userId);
+    this.db.images = this.db.images.filter((img) => img.userId !== userId);
+    this.db.publishHistory = this.db.publishHistory.filter((h) => h.userId !== userId);
     this.db.subscriptions = this.db.subscriptions.filter((s) => s.userId !== userId);
     this.persist();
     return this.db.users.length < before;
@@ -288,9 +309,7 @@ class LocalStore {
   }
 
   async getPagesForUser(userId: string): Promise<FacebookPagePublic[]> {
-    return this.db.pages
-      .filter((p) => p.userId === userId)
-      .map(toPublicPage);
+    return this.db.pages.filter((p) => p.userId === userId).map(toPublicPage);
   }
 
   async getStoredPage(userId: string, pageId: string): Promise<StoredFacebookPage | null> {
@@ -347,10 +366,8 @@ class LocalStore {
     };
   }
 
-  async getBusinessProfile(userId: string, pageId: string): Promise<BusinessProfile | null> {
-    return (
-      this.db.profiles.find((p) => p.userId === userId && p.pageId === pageId) || null
-    );
+  async getBusinessProfile(userId: string): Promise<BusinessProfile | null> {
+    return this.db.profiles.find((p) => p.userId === userId) || null;
   }
 
   async upsertBusinessProfile(
@@ -358,9 +375,7 @@ class LocalStore {
     input: Omit<BusinessProfile, 'id' | 'userId' | 'updatedAt'>
   ): Promise<BusinessProfile> {
     const now = new Date().toISOString();
-    const existing = this.db.profiles.find(
-      (p) => p.userId === userId && p.pageId === input.pageId
-    );
+    const existing = this.db.profiles.find((p) => p.userId === userId);
     if (existing) {
       Object.assign(existing, input, { updatedAt: now });
       this.persist();
@@ -376,9 +391,105 @@ class LocalStore {
     this.persist();
     return created;
   }
+
+  async listDrafts(userId: string): Promise<PostDraft[]> {
+    return this.db.drafts
+      .filter((d) => d.userId === userId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async saveDraft(
+    userId: string,
+    input: Omit<PostDraft, 'id' | 'userId' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ): Promise<PostDraft> {
+    const now = new Date().toISOString();
+    if (input.id) {
+      const existing = this.db.drafts.find((d) => d.id === input.id && d.userId === userId);
+      if (existing) {
+        Object.assign(existing, input, { updatedAt: now });
+        this.persist();
+        return existing;
+      }
+    }
+    const created: PostDraft = {
+      ...input,
+      id: crypto.randomUUID(),
+      userId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.db.drafts.unshift(created);
+    this.persist();
+    return created;
+  }
+
+  async deleteDraft(userId: string, draftId: string): Promise<boolean> {
+    const before = this.db.drafts.length;
+    this.db.drafts = this.db.drafts.filter((d) => !(d.id === draftId && d.userId === userId));
+    this.persist();
+    return this.db.drafts.length < before;
+  }
+
+  async listImages(userId: string): Promise<GeneratedImageAsset[]> {
+    return this.db.images
+      .filter((img) => img.userId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async saveImage(
+    userId: string,
+    input: Omit<GeneratedImageAsset, 'id' | 'userId' | 'createdAt'>
+  ): Promise<GeneratedImageAsset> {
+    const created: GeneratedImageAsset = {
+      ...input,
+      id: crypto.randomUUID(),
+      userId,
+      createdAt: new Date().toISOString(),
+    };
+    this.db.images.unshift(created);
+    this.persist();
+    return created;
+  }
+
+  async getImageById(userId: string, imageId: string): Promise<GeneratedImageAsset | null> {
+    return this.db.images.find((i) => i.id === imageId && i.userId === userId) || null;
+  }
+
+  async deleteImage(userId: string, imageId: string): Promise<boolean> {
+    const before = this.db.images.length;
+    this.db.images = this.db.images.filter((i) => !(i.id === imageId && i.userId === userId));
+    this.persist();
+    return this.db.images.length < before;
+  }
+
+  async listPublishHistory(userId: string): Promise<PublishHistoryRecord[]> {
+    return this.db.publishHistory
+      .filter((h) => h.userId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async createPublishRecord(
+    userId: string,
+    input: Omit<PublishHistoryRecord, 'id' | 'userId' | 'createdAt'>
+  ): Promise<PublishHistoryRecord> {
+    const record: PublishHistoryRecord = {
+      ...input,
+      id: crypto.randomUUID(),
+      userId,
+      createdAt: new Date().toISOString(),
+    };
+    this.db.publishHistory.unshift(record);
+    if (record.status === 'published') {
+      const sub = this.db.subscriptions.find((s) => s.userId === userId);
+      if (sub) {
+        sub.postsUsedThisMonth += 1;
+      }
+    }
+    this.persist();
+    return record;
+  }
 }
 
-// Supabase-backed adapter for production deployments when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set.
 class SupabaseStore extends LocalStore {
   override async createOAuthState(state: string, redirectUri: string, ttlMs = 10 * 60 * 1000): Promise<void> {
     const expiresAt = new Date(Date.now() + ttlMs).toISOString();
@@ -393,9 +504,7 @@ class SupabaseStore extends LocalStore {
       `oauth_states?state=eq.${encodeURIComponent(state)}&select=state,redirect_uri,expires_at`
     );
     if (!rows.length) return null;
-    await supabaseRest(`oauth_states?state=eq.${encodeURIComponent(state)}`, {
-      method: 'DELETE',
-    });
+    await supabaseRest(`oauth_states?state=eq.${encodeURIComponent(state)}`, { method: 'DELETE' });
     const row = rows[0];
     const expiresAt = new Date(row.expires_at).getTime();
     if (expiresAt < Date.now()) return null;
@@ -424,26 +533,22 @@ class SupabaseStore extends LocalStore {
         role: 'user' | 'admin';
         is_disabled: boolean;
         created_at: string;
-      }>>(
-        `users?facebook_user_id=eq.${encodeURIComponent(input.facebookUserId)}&select=*`
-      );
+      }>>(`users?facebook_user_id=eq.${encodeURIComponent(input.facebookUserId)}&select=*`);
+
       if (existing.length > 0) {
         const u = existing[0];
-        const updated = await supabaseRest<typeof existing>(
-          `users?id=eq.${u.id}`,
-          {
-            method: 'PATCH',
-            prefer: 'return=representation',
-            body: {
-              name: input.name,
-              email: input.email ?? u.email,
-              avatar_url: input.avatarUrl ?? u.avatar_url,
-              auth_mode: input.authMode,
-              role: isAdmin ? 'admin' : u.role,
-              updated_at: new Date().toISOString(),
-            },
-          }
-        );
+        const updated = await supabaseRest<typeof existing>(`users?id=eq.${u.id}`, {
+          method: 'PATCH',
+          prefer: 'return=representation',
+          body: {
+            name: input.name,
+            email: input.email ?? u.email,
+            avatar_url: input.avatarUrl ?? u.avatar_url,
+            auth_mode: input.authMode,
+            role: isAdmin ? 'admin' : u.role,
+            updated_at: new Date().toISOString(),
+          },
+        });
         const row = updated[0];
         return {
           id: row.id,
@@ -482,15 +587,6 @@ class SupabaseStore extends LocalStore {
       },
     });
     const row = created[0];
-    await supabaseRest('subscriptions', {
-      method: 'POST',
-      body: {
-        user_id: row.id,
-        plan_id: 'trial',
-        status: 'active',
-        current_period_end: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-    });
     return {
       id: row.id,
       facebookUserId: row.facebook_user_id,
@@ -692,76 +788,37 @@ class SupabaseStore extends LocalStore {
     return this.getPagesForUser(userId);
   }
 
-  override async getSubscriptionForUser(userId: string): Promise<SubscriptionPublic | null> {
-    const rows = await supabaseRest<Array<{
-      plan_id: PlanId;
-      status: SubscriptionStatus;
-      posts_used_this_month: number;
-      current_period_end: string | null;
-    }>>(`subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=*`);
-    if (!rows.length) return null;
-    const s = rows[0];
-    const limits = PLAN_LIMITS[s.plan_id] || PLAN_LIMITS.trial;
-    return {
-      planId: s.plan_id,
-      status: s.status,
-      postsUsedThisMonth: s.posts_used_this_month,
-      postsLimitPerMonth: limits.postsLimitPerMonth,
-      pagesLimit: limits.pagesLimit,
-      currentPeriodEnd: s.current_period_end,
-    };
-  }
-
-  override async getBusinessProfile(userId: string, pageId: string): Promise<BusinessProfile | null> {
-    const rows = await supabaseRest<Array<{
-      id: string;
-      user_id: string;
-      page_id: string;
-      business_name: string;
-      products_services: string;
-      target_audience: string;
-      city_country: string;
-      language: string;
-      tone: string;
-      offers: string;
-      default_hashtags: string;
-      primary_color: string;
-      accent_color: string;
-      logo_data_url: string | null;
-      whatsapp_number: string;
-      whatsapp_prefill: string;
-      include_whatsapp_cta: boolean;
-      phone_number: string;
-      include_call_cta: boolean;
-      website_url: string;
-      updated_at: string;
-    }>>(
-      `business_profiles?user_id=eq.${encodeURIComponent(userId)}&page_id=eq.${encodeURIComponent(pageId)}&select=*`
+  override async getBusinessProfile(userId: string): Promise<BusinessProfile | null> {
+    const rows = await supabaseRest<Array<Record<string, unknown>>>(
+      `business_profiles?user_id=eq.${encodeURIComponent(userId)}&select=*`
     );
     if (!rows.length) return null;
     const r = rows[0];
     return {
-      id: r.id,
-      userId: r.user_id,
-      pageId: r.page_id,
-      businessName: r.business_name,
-      productsServices: r.products_services,
-      targetAudience: r.target_audience,
-      cityCountry: r.city_country,
-      language: r.language,
-      tone: r.tone,
-      offers: r.offers,
-      defaultHashtags: r.default_hashtags,
-      primaryColor: r.primary_color,
-      accentColor: r.accent_color,
-      logoDataUrl: r.logo_data_url,
-      whatsappNumber: r.whatsapp_number,
-      whatsappPrefill: r.whatsapp_prefill,
-      includeWhatsappCta: r.include_whatsapp_cta,
-      phoneNumber: r.phone_number,
-      includeCallCta: r.include_call_cta,
-      websiteUrl: r.website_url,
-      updatedAt: r.updated_at,
+      id: String(r.id),
+      userId: String(r.user_id),
+      pageId: (r.page_id as string | null) ?? null,
+      businessName: String(r.business_name),
+      businessCategory: String(r.business_category || ''),
+      businessDescription: String(r.business_description || ''),
+      productsServices: String(r.products_services || ''),
+      targetAudience: String(r.target_audience || ''),
+      cityCountry: String(r.city_country || ''),
+      businessContactNumber: String(r.business_contact_number || ''),
+      websiteUrl: String(r.website_url || ''),
+      businessAddress: String(r.business_address || ''),
+      primaryColor: String(r.primary_color || '#1D4ED8'),
+      accentColor: String(r.accent_color || '#0F172A'),
+      logoDataUrl: (r.logo_data_url as string | null) ?? null,
+      language: String(r.language || 'English'),
+      businessFacebookPage: String(r.business_facebook_page || ''),
+      tone: String(r.tone || 'Professional'),
+      offers: String(r.offers || ''),
+      defaultHashtags: String(r.default_hashtags || ''),
+      whatsappNumber: String(r.whatsapp_number || ''),
+      whatsappPrefill: String(r.whatsapp_prefill || ''),
+      includeWhatsappCta: Boolean(r.include_whatsapp_cta),
+      updatedAt: String(r.updated_at),
     };
   }
 
@@ -769,77 +826,64 @@ class SupabaseStore extends LocalStore {
     userId: string,
     input: Omit<BusinessProfile, 'id' | 'userId' | 'updatedAt'>
   ): Promise<BusinessProfile> {
-    const rows = await supabaseRest<Array<{
-      id: string;
-      user_id: string;
-      page_id: string;
-      business_name: string;
-      products_services: string;
-      target_audience: string;
-      city_country: string;
-      language: string;
-      tone: string;
-      offers: string;
-      default_hashtags: string;
-      primary_color: string;
-      accent_color: string;
-      logo_data_url: string | null;
-      whatsapp_number: string;
-      whatsapp_prefill: string;
-      include_whatsapp_cta: boolean;
-      phone_number: string;
-      include_call_cta: boolean;
-      website_url: string;
-      updated_at: string;
-    }>>('business_profiles?on_conflict=user_id,page_id', {
-      method: 'POST',
-      prefer: 'resolution=merge-duplicates,return=representation',
-      body: {
-        user_id: userId,
-        page_id: input.pageId,
-        business_name: input.businessName,
-        products_services: input.productsServices,
-        target_audience: input.targetAudience,
-        city_country: input.cityCountry,
-        language: input.language,
-        tone: input.tone,
-        offers: input.offers,
-        default_hashtags: input.defaultHashtags,
-        primary_color: input.primaryColor,
-        accent_color: input.accentColor,
-        logo_data_url: input.logoDataUrl,
-        whatsapp_number: input.whatsappNumber,
-        whatsapp_prefill: input.whatsappPrefill,
-        include_whatsapp_cta: input.includeWhatsappCta,
-        phone_number: input.phoneNumber,
-        include_call_cta: input.includeCallCta,
-        website_url: input.websiteUrl,
-        updated_at: new Date().toISOString(),
-      },
-    });
+    const rows = await supabaseRest<Array<Record<string, unknown>>>(
+      'business_profiles?on_conflict=user_id',
+      {
+        method: 'POST',
+        prefer: 'resolution=merge-duplicates,return=representation',
+        body: {
+          user_id: userId,
+          page_id: input.pageId,
+          business_name: input.businessName,
+          business_category: input.businessCategory,
+          business_description: input.businessDescription,
+          products_services: input.productsServices,
+          target_audience: input.targetAudience,
+          city_country: input.cityCountry,
+          business_contact_number: input.businessContactNumber,
+          website_url: input.websiteUrl,
+          business_address: input.businessAddress,
+          primary_color: input.primaryColor,
+          accent_color: input.accentColor,
+          logo_data_url: input.logoDataUrl,
+          language: input.language,
+          business_facebook_page: input.businessFacebookPage,
+          tone: input.tone,
+          offers: input.offers,
+          default_hashtags: input.defaultHashtags,
+          whatsapp_number: input.whatsappNumber,
+          whatsapp_prefill: input.whatsappPrefill,
+          include_whatsapp_cta: input.includeWhatsappCta,
+          updated_at: new Date().toISOString(),
+        },
+      }
+    );
     const r = rows[0];
     return {
-      id: r.id,
-      userId: r.user_id,
-      pageId: r.page_id,
-      businessName: r.business_name,
-      productsServices: r.products_services,
-      targetAudience: r.target_audience,
-      cityCountry: r.city_country,
-      language: r.language,
-      tone: r.tone,
-      offers: r.offers,
-      defaultHashtags: r.default_hashtags,
-      primaryColor: r.primary_color,
-      accentColor: r.accent_color,
-      logoDataUrl: r.logo_data_url,
-      whatsappNumber: r.whatsapp_number,
-      whatsappPrefill: r.whatsapp_prefill,
-      includeWhatsappCta: r.include_whatsapp_cta,
-      phoneNumber: r.phone_number,
-      includeCallCta: r.include_call_cta,
-      websiteUrl: r.website_url,
-      updatedAt: r.updated_at,
+      id: String(r.id),
+      userId: String(r.user_id),
+      pageId: (r.page_id as string | null) ?? null,
+      businessName: String(r.business_name),
+      businessCategory: String(r.business_category || ''),
+      businessDescription: String(r.business_description || ''),
+      productsServices: String(r.products_services || ''),
+      targetAudience: String(r.target_audience || ''),
+      cityCountry: String(r.city_country || ''),
+      businessContactNumber: String(r.business_contact_number || ''),
+      websiteUrl: String(r.website_url || ''),
+      businessAddress: String(r.business_address || ''),
+      primaryColor: String(r.primary_color || '#1D4ED8'),
+      accentColor: String(r.accent_color || '#0F172A'),
+      logoDataUrl: (r.logo_data_url as string | null) ?? null,
+      language: String(r.language || 'English'),
+      businessFacebookPage: String(r.business_facebook_page || ''),
+      tone: String(r.tone || 'Professional'),
+      offers: String(r.offers || ''),
+      defaultHashtags: String(r.default_hashtags || ''),
+      whatsappNumber: String(r.whatsapp_number || ''),
+      whatsappPrefill: String(r.whatsapp_prefill || ''),
+      includeWhatsappCta: Boolean(r.include_whatsapp_cta),
+      updatedAt: String(r.updated_at),
     };
   }
 }
